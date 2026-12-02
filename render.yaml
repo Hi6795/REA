@@ -1,0 +1,21 @@
+# WARNING: This public web-service Blueprint has NO login/access token.
+# Only deploy behind a separate private-network/access gateway, or accept that
+# anyone able to reach its public URL can view data, upload files and run jobs.
+# No service is created merely by retaining this file.
+services:
+  - type: web
+    name: rea
+    runtime: docker
+    plan: 1c-2g
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: 'off'
+    numInstances: 1
+    envVars:
+      - key: RF_MAX_UPLOAD_MB
+        value: '768'
+    disk:
+      name: rea-state
+      mountPath: /var/forge
+      sizeGB: 10

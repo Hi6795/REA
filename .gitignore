@@ -1,0 +1,111 @@
+# REA — Reverse Engineering & Analysis
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.venv/
+venv/
+env/
+*.egg-info/
+# Build artifacts
+dist/
+build/
+*.whl
+node_modules/
+.next/
+.nuxt/
+.vite/
+.cache/
+coverage/
+*.tsbuildinfo
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials.json
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+# User-provided binaries
+*.bin
+*.elf
+*.self
+*.fself
+*.prx
+*.sprx
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.obj
+# Binary analysis artifacts
+*.dump
+*.core
+*.dmp
+*.idb
+*.i64
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+*.gpr
+*.rep
+# User uploads and generated output
+uploads/
+uploaded_files/
+user_data/
+runtime_data/
+runtime/
+workspaces/
+jobs/
+exports/
+generated_exports/
+checkpoints/
+temp/
+tmp/
+database/local/
+data/private/
+analysis/cache/
+analysis/checkpoints/
+# Large archives
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+# Logs
+*.log
+logs/
+# Local overrides
+docker-compose.override.yml
+*.pid
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+# Explicitly licensed fixtures
+!tests/fixtures/
+!tests/fixtures/**

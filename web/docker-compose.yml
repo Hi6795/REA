@@ -1,0 +1,21 @@
+services:
+  rea:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      RF_MAX_UPLOAD_MB: ${RF_MAX_UPLOAD_MB:-768}
+      PORT: '8000'
+    volumes:
+      - forge-state:/var/forge
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+volumes:
+  forge-state:
