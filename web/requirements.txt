@@ -1,5 +1,8 @@
-fastapi>=0.110,<1
-uvicorn[standard]>=0.25,<1
-python-multipart>=0.0.9,<1
-
+# REA tested FastAPI/Starlette stack (avoid unbounded major/minor upgrades)
+fastapi==0.115.12
+starlette==0.46.2
+uvicorn[standard]>=0.30,<0.35
+python-multipart>=0.0.9,<0.1
 PyYAML>=6,<7
+# FastAPI TestClient / Starlette integration used by regression tests
+httpx>=0.27,<0.29
