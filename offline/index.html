@@ -343,5 +343,130 @@ refreshSelect();loadOverview();loadFiles();
  });
 })();
 </script>
+<style id="rea-cloud-style">
+.rea-cloud-card{background:linear-gradient(125deg,#111e26,#101b1e);border:1px solid #386052;border-radius:13px;padding:24px;margin-top:22px;max-width:100%;color:#dceee6}
+.rea-cloud-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.rea-cloud-card h3{font-size:19px;line-height:1.4;margin:0 0 6px}
+.rea-cloud-card p{color:#a6b7b1;line-height:1.7;font-size:12px}
+.rea-cloud-card label{display:block;color:#b9d5cc;font-size:12px;margin-bottom:7px}
+.rea-cloud-card input[type=password]{width:100%;border:1px solid #426155;border-radius:7px;background:#0a151e;color:#ecf7f3;padding:11px;font-size:13px;min-width:0}
+.rea-cloud-card input[type=checkbox]{accent-color:#92e7c5;width:18px;height:18px;flex-shrink:0;margin:2px 0 0}
+.rea-cloud-warning{background:#2b2419;border:1px solid #7a5c36;border-radius:8px;padding:12px;color:#f2d8ac!important}
+.rea-cloud-ack{display:flex!important;align-items:start;gap:10px;margin:14px 0!important;color:#cfdbd4!important;line-height:1.5}
+.rea-cloud-ack span{font-weight:500}
+.rea-cloud-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.rea-cloud-run{background:#75dfb7;color:#09221b;padding:11px 15px;border:0;border-radius:7px;font-weight:750}
+.rea-cloud-run[disabled]{opacity:.45}
+#reaCloudStatus{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:12px 14px;border:1px solid #2b4b44;background:#0c171d;border-radius:8px;color:#bce7d7;max-height:340px;overflow:auto;font:12px/1.6 ui-monospace,monospace}
+#reaCloudStatus a{color:#98efc8;text-decoration:underline}
+@media(max-width:680px){.rea-cloud-card{padding:17px}.rea-cloud-grid{grid-template-columns:1fr}}
+</style>
+<section id="reaCloudBridge" class="rea-cloud-card" aria-labelledby="reaCloudTitle">
+  <div class="panel-kicker">OPTIONAL · GITHUB ACTIONS</div>
+  <h3 id="reaCloudTitle">Cloud analysis · Public test binaries only</h3>
+  <p>Choose an imported, unencrypted x86-64 ELF64 test executable (maximum 24 KiB). GitHub Actions will run Python, SQLite, and Ghidra headlessly and publish a small public JSON summary. This does not reconstruct full C++ source.</p>
+  <p class="rea-cloud-warning"><strong>Public disclosure:</strong> Your file bytes are sent to the public REA repository as GitHub Actions dispatch inputs. Do not submit game executables, private code, personal files, or anything you cannot redistribute. Large binaries stay local. The job report will also be public.</p>
+  <div class="rea-cloud-grid">
+   <div>
+    <label for="reaCloudToken">GitHub fine-grained token · REA repository · Actions: Read and write</label>
+    <input id="reaCloudToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a GitHub token for this submission" />
+    <p>The token is sent only to api.github.com for dispatch, never to REA's hosting server or local storage. No REA login is required.</p>
+   </div>
+   <div><label>Current browser file</label><p id="reaCloudSelected" style="margin:0 0 8px">Import a small test ELF64 first.</p><p>Maximum 24 KiB, not suitable for a full eboot.bin. Your existing offline inspector remains available for larger files.</p></div>
+  </div>
+  <label class="rea-cloud-ack"><input id="reaCloudConsent" type="checkbox"/><span>I own or am authorized to publish this test binary, and understand its contents and resulting report may be publicly accessible through GitHub.</span></label>
+  <div class="rea-cloud-actions"><button id="reaCloudSubmit" type="button" class="rea-cloud-run">Run Python + SQLite + Ghidra on GitHub</button><button id="reaCloudCheck" class="btn btn-ghost" type="button">Check last submitted job</button></div>
+  <p id="reaCloudStatus" role="status" aria-live="polite">Cloud mode is optional and off until you explicitly submit a public test file.</p>
+</section>
+<script id="rea-cloud-logic">
+(()=>{
+ 'use strict';
+ const owner='Hi6795', repo='REA', workflow='rea-browser-job.yml', maxBytes=24*1024;
+ const byId=id=>document.getElementById(id);
+ const panel=byId('reaCloudBridge'), output=byId('reaCloudStatus');
+ byId('view-files')?.append(panel);
+ if(!panel)return;
+ let latest=null, polling=false, pollingTimer=null;
+ function message(text,link){
+  output.replaceChildren(document.createTextNode(text));
+  if(link){const a=document.createElement('a');a.href=link;a.target='_blank';a.rel='noopener noreferrer';a.textContent='  View GitHub run';output.append(a)}
+ }
+ function selected(){try{return active()}catch{return null}}
+ function update(){const p=selected();byId('reaCloudSelected').textContent=p?`${p.name} · ${(p.size/1024).toFixed(1)} KiB · ${p.format} / ${p.arch}`:'No binary imported';}
+ const selector=byId('projectSelect');selector?.addEventListener('change',update);
+ byId('binaryInput')?.addEventListener('change',()=>setTimeout(update,1200));
+ const origin='https://api.github.com/repos/'+owner+'/'+repo;
+ const headers={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+ function safeId(){if(!crypto.randomUUID)throw Error('This browser needs secure HTTPS for cloud submissions');return crypto.randomUUID()}
+ function toBase64(bytes){let out='';for(let i=0;i<bytes.length;i+=0x6000)out+=String.fromCharCode(...bytes.subarray(i,i+0x6000));return btoa(out)}
+ async function digest(bytes){if(!crypto.subtle)throw Error('SHA-256 requires HTTPS');const hash=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+ async function request(url,extra={}){
+  const ctl=new AbortController();const timeout=setTimeout(()=>ctl.abort(),15000);
+  try{return await fetch(url,{...extra,signal:ctl.signal,cache:'no-store'})}finally{clearTimeout(timeout)}
+ }
+ function resultText(r){return [
+  'Job '+r.job_id+' · '+r.status,
+  'File: '+(r.file_name||'unreported')+' | SHA-256: '+(r.sha256||'unreported'),
+  'Python: '+(r.python?.status||'not_run'),
+  'SQLite: '+(r.sqlite?.status||'not_run')+' · functions '+(r.sqlite?.functions??'—')+' · decoded records '+(r.sqlite?.instructions??'—'),
+  'Ghidra: '+(r.ghidra?.status||'not_run')+' · functions after reopen '+(r.ghidra?.functions??'—'),
+  r.reason?'Reason: '+r.reason:'',
+  'Full C++ reconstruction: NOT VERIFIED · PS4 behavior: UNVERIFIED',
+  'Results are public and generated by temporary GitHub Actions workers.'
+ ].filter(Boolean).join('\n')}
+ async function lookup(){
+  if(!latest){message('No cloud submission in this browser session.');return}
+  const id=latest.id;
+  try{
+   const res=await request(origin+'/contents/cloud-results/'+encodeURIComponent(id)+'.json?cache='+Date.now(),{headers});
+   if(res.ok){const j=await res.json();const binary=atob((j.content||'').replace(/\s/g,''));const report=JSON.parse(new TextDecoder().decode(Uint8Array.from(binary,c=>c.charCodeAt(0))));
+    if(report.job_id!==id)throw Error('GitHub result identity mismatch');
+    clearInterval(pollingTimer);pollingTimer=null;polling=false;latest.result=report;
+    message(resultText(report),latest.runUrl);return;
+   }
+   if(res.status!==404)throw Error('GitHub HTTP '+res.status);
+   const runs=await request(origin+'/actions/workflows/'+workflow+'/runs?per_page=30',{headers});
+   if(runs.ok){const j=await runs.json();const match=(j.workflow_runs||[]).find(x=>x.name==='REA Cloud Sample '+id||x.display_title==='REA Cloud Sample '+id);
+    if(match){latest.runUrl=match.html_url;
+     if(match.status==='completed' && match.conclusion!=='success'){
+      clearInterval(pollingTimer);pollingTimer=null;polling=false;message('GitHub worker ended with '+match.conclusion+'. Open the run logs to inspect the actual failure.',match.html_url);return;
+     }
+     message('GitHub worker: '+match.status+(match.conclusion?' ('+match.conclusion+')':'')+'\nWaiting for redacted public report...',match.html_url);return;
+    }
+   }
+   message('Submitted to GitHub. Waiting for the worker to appear (you can check again manually).');
+  }catch(e){message('Could not check GitHub job: '+e.message+'\nThe local file remains available.');}
+ }
+ byId('reaCloudCheck').addEventListener('click',lookup);
+ byId('reaCloudSubmit').addEventListener('click',async()=>{
+  const btn=byId('reaCloudSubmit');
+  if(btn.disabled)return;
+  const p=selected(), token=byId('reaCloudToken').value.trim();
+  if(!p?.file){message('Import a small test ELF64 file first.');return}
+  if(p.size<1||p.size>maxBytes){message('This cloud bridge supports 1–24 KiB public test files only. Your file is '+p.size+' bytes and will remain local.');return}
+  if(p.arch!=='x86-64'||p.format!=='ELF64') {message('Cloud worker currently requires an unencrypted x86-64 ELF64 file (not encrypted SELF, PE or raw BIN).');return}
+  if(!byId('reaCloudConsent').checked){message('Confirm the public-disclosure checkbox before submitting.');return}
+  if(!token){message('A GitHub fine-grained token with Actions: Read and write for Hi6795/REA is required. No token is stored.');return}
+  if(!/^[a-zA-Z0-9_.-]{1,96}$/.test(p.name)){message('Filename must contain only letters, digits, dot, hyphen or underscore, up to 96 characters.');return}
+  btn.disabled=true;btn.textContent='Submitting…';
+  try{
+   const bytes=new Uint8Array(await p.file.arrayBuffer()),sha=await digest(bytes),jobId=safeId();
+   const res=await request(origin+'/actions/workflows/'+workflow+'/dispatches',{
+    method:'POST',headers:{...headers,'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({ref:'main',inputs:{job_id:jobId,filename:p.name,sha256:sha,sample_b64:toBase64(bytes)}})
+   });
+   byId('reaCloudToken').value='';
+   if(!res.ok){const body=await res.text();throw Error('GitHub HTTP '+res.status+' · '+body.slice(0,200))}
+   latest={id:jobId,sha,runUrl:null};message('GitHub accepted the job. It may take several minutes to install Ghidra.\nJob ID: '+jobId+'\nThis public sample is now on GitHub Actions.');
+   if(pollingTimer)clearInterval(pollingTimer);
+   let attempts=0;pollingTimer=setInterval(()=>{if(++attempts>45){clearInterval(pollingTimer);pollingTimer=null;message('Automatic checks stopped. Press Check last submitted job to resume.',latest?.runUrl);return}lookup()},12000);
+   setTimeout(lookup,2000);
+  }catch(e){message('Cloud dispatch failed: '+e.message+'\nNo change was made to your offline inspection.')}
+  finally{byId('reaCloudToken').value='';btn.disabled=false;btn.textContent='Run Python + SQLite + Ghidra on GitHub'}
+ });
+ // Local project selector and file scan remain independent of GitHub availability.
+ update();
+})();
+</script>
 </body>
 </html>

@@ -1,0 +1,91 @@
+name: REA Browser Cloud Analysis (Public Samples)
+run-name: REA Cloud Sample ${{ inputs.job_id || 'self-test' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: 'UUID issued by the REA website'
+        required: true
+        type: string
+      filename:
+        description: 'Public test executable filename (no paths)'
+        required: true
+        type: string
+      sha256:
+        description: 'SHA256 of sample'
+        required: true
+        type: string
+      sample_b64:
+        description: 'PUBLIC sample bytes (base64, 24 KiB max; do not submit private or game files)'
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rea-browser-job.yml'
+      - 'tools/ci_cloud_sample.py'
+      - 'tools/publish_cloud_result.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rea-public-sample-${{ github.event_name == 'workflow_dispatch' && inputs.job_id || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    name: Python + SQLite + Ghidra bounded public sample
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GHIDRA_RELEASE_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install LLVM and Ghidra dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang libllvm19 unzip
+      - name: Download official Ghidra 12.2
+        run: |
+          mkdir -p "$RUNNER_TEMP/ghidra"
+          curl --fail --location --retry 3 --connect-timeout 30 "$GHIDRA_RELEASE_URL" -o "$RUNNER_TEMP/ghidra/ghidra.zip"
+          unzip -q "$RUNNER_TEMP/ghidra/ghidra.zip" -d "$RUNNER_TEMP/ghidra"
+          HEADLESS="$(find "$RUNNER_TEMP/ghidra" -path '*/support/analyzeHeadless' -type f -print -quit)"
+          test -n "$HEADLESS"
+          chmod +x "$HEADLESS"
+          echo "GHIDRA_HEADLESS=$HEADLESS" >> "$GITHUB_ENV"
+      - name: Analyze bounded sample and create safe summary
+        env:
+          REA_SAMPLE_B64: ${{ inputs.sample_b64 }}
+          REA_SAMPLE_NAME: ${{ inputs.filename }}
+          REA_SAMPLE_SHA: ${{ inputs.sha256 }}
+          REA_CLOUD_JOB_ID: ${{ inputs.job_id }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            python tools/ci_cloud_sample.py --self-test --ghidra "$GHIDRA_HEADLESS" --output "$RUNNER_TEMP/cloud-result.json"
+          else
+            python tools/ci_cloud_sample.py --ghidra "$GHIDRA_HEADLESS" --output "$RUNNER_TEMP/cloud-result.json"
+          fi
+      - name: Publish PUBLIC summary to repository (manual uploads only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REA_CLOUD_JOB_ID: ${{ inputs.job_id }}
+        run: python tools/publish_cloud_result.py "$RUNNER_TEMP/cloud-result.json"
+      - name: Upload synthetic-only self-test report
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-public-cloud-selftest
+          path: ${{ runner.temp }}/cloud-result.json
+          retention-days: 1
+          if-no-files-found: error
