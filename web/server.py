@@ -346,7 +346,7 @@ def insights(request: Request, project_id: str = PROJECT_ID):
 @app.get('/api/uploads')
 def list_uploads(request: Request):
     with connect_web() as c:
-        return {'items':[dict(r) for r in c.execute('SELECT id,original_name,sha256,size,kind,format,linked_project,created_at FROM uploads ORDER BY created_at DESC LIMIT 100')]}
+        return {'items':[dict(r) for r in c.execute('SELECT id,original_name,sha256,size,kind,format,linked_project,created_at FROM uploads ORDER BY created_at DESC, rowid DESC LIMIT 100')]}
 
 @app.post('/api/uploads')
 async def upload(request: Request, file: UploadFile = File(...), project_id: str = Form(PROJECT_ID)):
