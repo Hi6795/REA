@@ -522,7 +522,14 @@ el('reaPrivateSubmit').addEventListener('click',async()=>{
    if(!asset.id||Number(asset.size)!==file.size)throw Error('GitHub uploaded asset size mismatch');
    say('Dispatching private worker…');await github('/repos/'+repo+'/actions/workflows/rea-private-large.yml/dispatches',token,'POST',{ref:info.default_branch||'main',inputs:{job_id:id,filename:file.name,sha256:sha,asset_id:String(asset.id),size:String(file.size),release_id:String(release.id)}});
    dispatched=true;say('Private upload complete and GitHub Actions job dispatched. Temporary release will be cleaned by workflow after analysis. Job UUID: '+id+'\nCheck private repository Actions for result artifact.','https://github.com/'+repo+'/actions');
- }catch(error){say('Private submission did not complete: '+error.message+(release&&!dispatched?'\nA draft release may remain. Delete the temporary draft release from your PRIVATE GitHub repository.':''));}
+ }catch(error){
+   let cleanup='';
+   if(release&&!dispatched){
+     try{await github('/repos/'+repo+'/releases/'+release.id,token,'DELETE');cleanup='\nUnsubmitted temporary draft release deleted.'}
+     catch(e){cleanup='\nCould not delete the temporary draft release automatically. Delete it manually from your PRIVATE GitHub repository.'}
+   }
+   say('Private submission did not complete: '+error.message+cleanup);
+ }
  finally{el('reaPrivateToken').value='';busy=false;el('reaPrivateSubmit').disabled=false;}
 });
 })();
