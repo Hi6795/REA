@@ -193,8 +193,8 @@ async def harden_responses(request: Request, call_next):
 
 @app.get('/healthz')
 def public_healthz():
-    if not (ROOT / 'analysis' / 'functions.sqlite').is_file():
-        raise HTTPException(503, 'Database is not ready')
+    # Liveness is independent of whether an optional legacy analysis database
+    # was bundled. New projects can be initialized by uploading their binaries.
     return {'ready': True, 'service': 'rea'}
 
 @app.get('/', response_class=HTMLResponse)

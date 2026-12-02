@@ -31,8 +31,12 @@ else
 fi
 mkdir -p "$PROJECT/analysis" "$PROJECT/validation" "$DATA/uploads" "$DATA/exports"
 if [ ! -f "$PROJECT/analysis/functions.sqlite" ]; then
-  echo 'REA: restoring SHA-256-verified SQLite database'
-  python "$PROJECT/engine/restore_database.py" --project "$PROJECT"
+  if [ -f "$PROJECT/analysis/functions.sqlite.xz" ] && [ -f "$PROJECT/analysis/functions.sqlite.sha256" ]; then
+    echo 'REA: restoring SHA-256-verified SQLite database'
+    python "$PROJECT/engine/restore_database.py" --project "$PROJECT"
+  else
+    echo 'REA: starting with an empty workspace; upload an ELF64 binary to initialize a project'
+  fi
 fi
 # No accounts or tokens. Restrict access at the network/proxy layer when hosted.
 export RF_PROJECT_ROOT="$PROJECT" RF_DATA_DIR="$DATA"
