@@ -48,3 +48,9 @@ summary retained for one day.
 Never commit proprietary game executables, personal reconstruction databases,
 private recovered code, or credentials to this public repository or upload them
 to public Actions artifacts.
+
+## Verified free-runner Python / SQLite / Ghidra integration
+
+The [REA Python SQLite Ghidra Integration workflow](https://github.com/Hi6795/REA/actions/workflows/rea-toolchain.yml) runs **real** Python 3.12, SQLite and official Ghidra 12.2 headless on a GitHub-hosted runner. It compiles a small synthetic ELF64 executable, initializes the Python reconstruction database, records instructions, checks SQLite integrity, imports the ELF into a persistent Ghidra project, and opens that project in a second headless process. [First successful integration run](https://github.com/Hi6795/REA/actions/runs/46831414487) observed four SQLite function records, 46 instruction records, 14 Ghidra functions and 37 memory blocks after reopening.
+
+The workflow publishes only a small synthetic-only status report (one-day retention), never private binaries or source archives. **This does not attach the web frontend to a long-lived server.** The public Vercel website performs offline browser inspection; Python/SQLite/Ghidra execute on demand within GitHub Actions, and GitHub-hosted runners are ephemeral. No permanent backend, Ghidra repairs, PS4 runtime testing, or full-game C++ recovery has been verified.
