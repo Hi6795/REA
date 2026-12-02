@@ -7,8 +7,10 @@ on:
       - '.github/workflows/rea-free-ci.yml'
       - 'engine/**'
       - 'web/**'
+      - 'offline/**'
       - 'tests/**'
       - 'tools/ci_reconstruction_smoke.py'
+      - 'tools/verify_offline_html.mjs'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang libllvm19
           python -m pip install --disable-pip-version-check -r web/requirements.txt pytest
+      - name: Check standalone website JavaScript and evidence guarantees
+        run: node tools/verify_offline_html.mjs
       - name: Run all existing regression tests
         run: python -m pytest -q tests web/tests
       - name: Exercise engine with synthetic ELF64 only
