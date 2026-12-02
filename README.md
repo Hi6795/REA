@@ -34,3 +34,17 @@ The Render Blueprint is a configuration **proposal**, not a deployed service. Re
 ## License
 
 REA source uses the repository's `LICENSE` file. Third-party libraries, tools and any imported binaries retain their own licenses. No proprietary game binaries are included.
+
+## Free GitHub Actions verification
+
+[REA Free Reconstruction CI](https://github.com/Hi6795/REA/actions/workflows/rea-free-ci.yml)
+runs the engine and website tests plus a bounded analysis of a **newly compiled
+synthetic ELF64** on a standard GitHub-hosted runner. Open the **Actions** tab
+and use **Run workflow** to rerun it. This is not a permanent reconstruction
+server and does not operate on uploaded game files or provide complete C++ source
+recovery. The only workflow artifact is a small, whitelisted synthetic JSON
+summary retained for one day.
+
+Never commit proprietary game executables, personal reconstruction databases,
+private recovered code, or credentials to this public repository or upload them
+to public Actions artifacts.
