@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Hi6795/REA
-          ref: main
+          ref: 13fe6ee6d58a56077c32780162bc8b6099f773c5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
