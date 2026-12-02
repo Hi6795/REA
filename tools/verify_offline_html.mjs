@@ -1,0 +1,15 @@
+import {readFileSync} from 'node:fs';
+import {Script} from 'node:vm';
+import assert from 'node:assert/strict';
+const html=readFileSync(new URL('../offline/index.html',import.meta.url),'utf8');
+assert.match(html,/<title>REA — Binary Reconstruction Studio<\/title>/);
+assert.match(html,/scanFileChunks\(/);
+assert.match(html,/const REA_SCAN_LIMIT=512\*1024\*1024/);
+assert.match(html,/mapOffset\(/);
+assert.match(html,/evidence\.json/);
+assert.match(html,/GitHub Actions validates the open-source engine/);
+assert.doesNotMatch(html,/\.post\(\s*['"]https:\/\/api\.github\.com/);
+const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
+assert.ok(scripts.length>=2,'standalone scripts are present');
+scripts.forEach((match,i)=>new Script(match[1],{filename:`REA-inline-${i}.js`}));
+console.log(`REA offline HTML: ${scripts.length} inline scripts syntax-valid; chunked scanner and local exports present`);
