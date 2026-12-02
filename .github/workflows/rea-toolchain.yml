@@ -1,0 +1,59 @@
+name: REA Python SQLite Ghidra Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rea-toolchain.yml'
+      - 'tools/ci_ghidra_sqlite_smoke.py'
+      - 'ghidra_scripts/REASmoke.java'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rea-toolchain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-sqlite-ghidra:
+    name: Verify Python, persisted SQLite and headless Ghidra
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GHIDRA_RELEASE_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install LLVM and Clang
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang libllvm19 unzip
+      - name: Download official Ghidra 12.2 release
+        run: |
+          mkdir -p "$RUNNER_TEMP/rea-ghidra"
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 30 \
+            "$GHIDRA_RELEASE_URL" -o "$RUNNER_TEMP/rea-ghidra/ghidra.zip"
+          unzip -q "$RUNNER_TEMP/rea-ghidra/ghidra.zip" -d "$RUNNER_TEMP/rea-ghidra"
+          GHIDRA_HEADLESS="$(find "$RUNNER_TEMP/rea-ghidra" -path '*/support/analyzeHeadless' -type f -print -quit)"
+          test -n "$GHIDRA_HEADLESS"
+          chmod +x "$GHIDRA_HEADLESS"
+          echo "GHIDRA_HEADLESS=$GHIDRA_HEADLESS" >> "$GITHUB_ENV"
+      - name: Verify persistence and Ghidra headless import/reopen
+        run: |
+          python tools/ci_ghidra_sqlite_smoke.py \
+            --ghidra "$GHIDRA_HEADLESS" --report-dir "$RUNNER_TEMP/rea-report"
+      - name: Publish only synthetic non-sensitive results
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-python-sqlite-ghidra-synthetic-validation
+          path: ${{ runner.temp }}/rea-report/rea-toolchain-synthetic-summary.json
+          if-no-files-found: error
+          retention-days: 1
