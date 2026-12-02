@@ -75,17 +75,33 @@ jobs:
           else
             python tools/ci_cloud_sample.py --ghidra "$GHIDRA_HEADLESS" --output "$RUNNER_TEMP/cloud-result.json"
           fi
-      - name: Publish PUBLIC summary to repository (manual uploads only)
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REA_CLOUD_JOB_ID: ${{ inputs.job_id }}
-        run: python tools/publish_cloud_result.py "$RUNNER_TEMP/cloud-result.json"
-      - name: Upload synthetic-only self-test report
-        if: github.event_name == 'push'
+      - name: Upload redacted job report (never executable bytes)
         uses: actions/upload-artifact@v4
         with:
-          name: rea-public-cloud-selftest
+          name: rea-cloud-report
           path: ${{ runner.temp }}/cloud-result.json
           retention-days: 1
           if-no-files-found: error
+
+  publish:
+    name: Publish public result, isolated write token
+    needs: [analyze]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: rea-cloud-report
+          path: ${{ runner.temp }}/rea-report
+      - name: Publish strictly redacted JSON result to GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REA_CLOUD_JOB_ID: ${{ inputs.job_id }}
+        run: python tools/publish_cloud_result.py "$RUNNER_TEMP/rea-report/cloud-result.json"
