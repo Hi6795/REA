@@ -1,6 +1,6 @@
 # REA — Binary Reconstruction Studio
 
-REA is a dark, responsive browser interface and Python-backed workspace for binary inspection, function evidence and incremental C/C++ recovery.
+REA is a dark, responsive browser interface and Python-backed workspace for binary inspection, function evidence and incremental C/C++ recovery.\n\n**Free public standalone website:** https://rea-mocha.vercel.app — local files never leave the browser. The standalone source is at [`offline/index.html`](offline/index.html). Its `Check GitHub CI` control performs an optional read-only public status check, not a binary upload.
 
 **Status:** work in progress. The supported reconstruction backend primarily targets *decoded little-endian x86-64 ELF64*. Upload acceptance does not imply working decompilation for every filename extension. This repository **does not contain** the previously analyzed GTA V binary, the large SQLite reconstruction database, or reconstructed game code.
 
@@ -12,7 +12,7 @@ REA is a dark, responsive browser interface and Python-backed workspace for bina
 - `tests/`, `web/tests/`: regression tests
 - `web/Dockerfile`, `render.yaml`: cloud deployment configuration
 
-The separate offline `index.html` inspector does not execute the Python/Ghidra backend. The hosted web UI requires its API server for advanced analysis.
+The standalone [`offline/index.html`](offline/index.html) inspector streams structural scans (up to 512 MiB) and samples candidates across executable ranges, but does not execute the Python/Ghidra backend. The hosted web UI requires its API server for advanced analysis.
 
 ## Development
 
