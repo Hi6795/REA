@@ -1,0 +1,107 @@
+name: REA Private Large Binary Analysis
+run-name: REA private job ${{ inputs.job_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: 'Unique UUID from REA browser'
+        type: string
+        required: true
+      filename:
+        description: 'Safe binary basename'
+        type: string
+        required: true
+      sha256:
+        description: 'SHA-256 of private release asset'
+        type: string
+        required: true
+      asset_id:
+        description: 'Private GitHub release asset numeric ID'
+        type: string
+        required: true
+      size:
+        description: 'Byte size (up to 1 GiB)'
+        type: string
+        required: true
+      release_id:
+        description: 'Temporary draft release numeric ID'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hi6795/REA
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install LLVM and Ghidra prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang libllvm19 unzip
+      - name: Install official Ghidra 12.2
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 30 'https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip' -o "$RUNNER_TEMP/ghidra.zip"
+          unzip -q "$RUNNER_TEMP/ghidra.zip" -d "$RUNNER_TEMP"
+          headless="$(find "$RUNNER_TEMP" -path '*/support/analyzeHeadless' -type f -print -quit)"
+          test -n "$headless"
+          chmod +x "$headless"
+          echo "GHIDRA_HEADLESS=$headless" >> "$GITHUB_ENV"
+      - name: Download private input and run bounded evidence analysis
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REA_JOB_ID: ${{ inputs.job_id }}
+          REA_FILENAME: ${{ inputs.filename }}
+          REA_SHA: ${{ inputs.sha256 }}
+          REA_ASSET_ID: ${{ inputs.asset_id }}
+          REA_SIZE: ${{ inputs.size }}
+        shell: bash
+        run: |
+          python private_runner/analysis.py --job-id "$REA_JOB_ID" --filename "$REA_FILENAME" --sha256 "$REA_SHA" --asset-id "$REA_ASSET_ID" --size "$REA_SIZE" --repository "$GITHUB_REPOSITORY" --ghidra "$GHIDRA_HEADLESS" --output "$RUNNER_TEMP/rea-result.json"
+      - name: Publish private report artifact, never executable bytes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-private-report
+          path: ${{ runner.temp }}/rea-result.json
+          retention-days: 1
+          if-no-files-found: ignore
+
+  cleanup:
+    needs: [analyze]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Remove temporary private release and assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          REA_JOB_ID: ${{ inputs.job_id }}
+        shell: bash
+        run: |
+          case "$RELEASE_ID" in *[!0-9]*|'') exit 2;; esac
+          release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID")"
+          # Prevent an arbitrary release ID from deleting non-REA releases.
+          echo "$release_json" | python -c 'import json,os,sys; r=json.load(sys.stdin); expected="rea-temp-"+os.environ["REA_JOB_ID"]; assert r.get("draft") is True and r.get("tag_name")==expected, "Not a temporary REA draft release"'
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          # Private cleanup is deliberately isolated from read-only analysis job.

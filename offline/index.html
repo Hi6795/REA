@@ -468,5 +468,65 @@ refreshSelect();loadOverview();loadFiles();
  update();
 })();
 </script>
+<script id="rea-private-large-worker">
+/* REA private large binary bridge; no tokens stored and no public uploads. */
+(function(){
+'use strict';
+class SHA256Stream {
+ constructor(){this.h=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);this.k=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);this.buffer=new Uint8Array(64);this.blen=0;this.bytes=0;this.finished=false;}
+ static rr(x,n){return (x>>>n)|(x<<(32-n));}
+ compress(){const w=new Uint32Array(64),r=SHA256Stream.rr,b=this.buffer;for(let i=0;i<16;i++)w[i]=((b[i*4]<<24)|(b[i*4+1]<<16)|(b[i*4+2]<<8)|b[i*4+3])>>>0;for(let i=16;i<64;i++){const a=w[i-15],c=w[i-2];w[i]=(((w[i-16]+(r(a,7)^r(a,18)^(a>>>3)))>>>0)+w[i-7]+(r(c,17)^r(c,19)^(c>>>10)))>>>0;}
+ let [a,c,d,e,f,g,h,j]=this.h;for(let i=0;i<64;i++){const t1=(j+(SHA256Stream.rr(f,6)^SHA256Stream.rr(f,11)^SHA256Stream.rr(f,25))+((f&g)^(~f&h))+this.k[i]+w[i])>>>0;const t2=((SHA256Stream.rr(a,2)^SHA256Stream.rr(a,13)^SHA256Stream.rr(a,22))+((a&c)^(a&d)^(c&d)))>>>0;j=h;h=g;g=f;f=(e+t1)>>>0;e=d;d=c;c=a;a=(t1+t2)>>>0;}
+ const n=[a,c,d,e,f,g,h,j];for(let i=0;i<8;i++)this.h[i]=(this.h[i]+n[i])>>>0;}
+ update(bytes){if(this.finished)throw Error('SHA-256 already finalized');if(!(bytes instanceof Uint8Array))bytes=new Uint8Array(bytes);this.bytes+=bytes.length;for(let pos=0;pos<bytes.length;){const count=Math.min(64-this.blen,bytes.length-pos);this.buffer.set(bytes.subarray(pos,pos+count),this.blen);this.blen+=count;pos+=count;if(this.blen===64){this.compress();this.blen=0;}}return this;}
+ hex(){if(this.finished)throw Error('SHA-256 already finalized');this.finished=true;const bitlen=this.bytes*8;this.buffer[this.blen++]=0x80;if(this.blen>56){this.buffer.fill(0,this.blen);this.compress();this.blen=0;}this.buffer.fill(0,this.blen,56);const hi=Math.floor(bitlen/0x100000000),lo=bitlen>>>0;const v=new DataView(this.buffer.buffer);v.setUint32(56,hi,false);v.setUint32(60,lo,false);this.compress();return Array.from(this.h,x=>x.toString(16).padStart(8,'0')).join('');}
+}
+if(typeof globalThis!=='undefined')globalThis.REAStreamingSHA256=SHA256Stream;
+const panel=document.createElement('section');panel.id='reaPrivateCloud';panel.className='rea-cloud-card';panel.innerHTML=`<div class="panel-kicker">EXPERIMENTAL · PRIVATE CLOUD</div>
+<h3>Private large-binary analysis</h3><p>Upload an authorized ELF64 executable up to 1 GiB to a <strong>separate private GitHub repository</strong> using its Release asset API. It will run a bounded Python, SQLite, and Ghidra job on an ephemeral GitHub Actions worker. No REA account needed.</p>
+<p class="rea-cloud-warning"><strong>Private repo required:</strong> Never point this at public Hi6795/REA. The upload is not end-to-end encrypted, and GitHub has access to hosted data. GitHub Actions usage, browser upload compatibility and free quotas are limited. Private release upload has not yet been end-to-end verified.</p>
+<div class="rea-cloud-grid"><div><label for="reaPrivateRepo">Private GitHub repository · OWNER/REPO</label><input id="reaPrivateRepo" type="text" placeholder="Hi6795/REA-Private-Jobs" autocomplete="off" style="width:100%;border:1px solid #426155;border-radius:7px;background:#0a151e;color:#ecf7f3;padding:11px" /></div>
+<div><label for="reaPrivateToken">GitHub fine-grained token · private repo Contents + Actions read/write</label><input id="reaPrivateToken" type="password" placeholder="Paste token for one submission" autocomplete="off" spellcheck="false"/><p>Token stays in memory and is cleared after submission, never stored on REA's host.</p></div></div>
+<div class="rea-cloud-grid"><div><label for="reaPrivateFile">Choose your private ELF64 / PRX / SPRX file</label><input id="reaPrivateFile" type="file" accept=".bin,.elf,.prx,.sprx" style="width:100%;max-width:100%;color:#b9d5cc"/><p>Unsupported SELF and formats are rejected by the worker. Maximum 1 GiB, subject to runner resources.</p></div><div><p id="reaPrivateProgress">No file selected.</p></div></div>
+<label class="rea-cloud-ack"><input id="reaPrivateConsent" type="checkbox"/><span>I control the destination repository, confirm it is private, and authorize uploading this file to GitHub's servers for temporary analysis.</span></label>
+<div class="rea-cloud-actions"><button type="button" id="reaPrivateSubmit" class="rea-cloud-run">Private upload + run analysis</button></div>
+<p id="reaPrivateStatus" role="status" aria-live="polite">Create a separate private GitHub repo and install <code>private_runner/workflow.yml</code> there as <code>.github/workflows/rea-private-large.yml</code> before submission. No file is uploaded until you click.</p>`;
+const container=document.getElementById('view-files');if(!container)return;container.append(panel);
+const el=id=>document.getElementById(id),status=el('reaPrivateStatus');let busy=false;
+function say(msg,url){status.replaceChildren(document.createTextNode(msg));if(url){const a=document.createElement('a');a.textContent=' Open private GitHub job';a.href=url;a.rel='noopener noreferrer';a.target='_blank';status.append(a);}}
+const api='https://api.github.com';const apiHeaders={Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+async function github(path,token,method='GET',body){const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);try{const r=await fetch(api+path,{method,headers:{...apiHeaders,Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:c.signal,cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error('GitHub HTTP '+r.status+': '+String(data.message||'request failed').slice(0,180));return data}finally{clearTimeout(t)}}
+function uploadAsset(url,token,file,report){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();const timer=setTimeout(()=>{x.abort();reject(Error('Upload timed out or stalled'))},45*60*1000);x.open('POST',url,true);x.setRequestHeader('Authorization','Bearer '+token);x.setRequestHeader('Content-Type','application/octet-stream');x.setRequestHeader('Accept','application/vnd.github+json');x.setRequestHeader('X-GitHub-Api-Version','2022-11-28');x.upload.onprogress=e=>{if(e.lengthComputable)report('Uploading to private GitHub release: '+Math.floor(100*e.loaded/e.total)+'%')};x.onload=()=>{clearTimeout(timer);if(x.status===201){try{resolve(JSON.parse(x.responseText))}catch(e){reject(Error('Invalid asset upload response'))}}else reject(Error('Release upload failed HTTP '+x.status+'; check network/CORS and private repo token'))};x.onerror=()=>{clearTimeout(timer);reject(Error('Browser upload failed (possibly blocked by cross-origin policy). File was not sent to the public repository.'))};x.onabort=()=>{clearTimeout(timer);reject(Error('Upload aborted'))};x.send(file)})}
+async function streamingHash(file){const hash=new SHA256Stream();const step=4*1024*1024;for(let p=0;p<file.size;p+=step){const chunk=new Uint8Array(await file.slice(p,p+step).arrayBuffer());hash.update(chunk);say('Hashing local file: '+Math.min(100,Math.floor(100*(p+chunk.length)/file.size))+'%');await new Promise(resolve=>setTimeout(resolve,0))}return hash.hex()}
+el('reaPrivateFile').addEventListener('change',()=>{const file=el('reaPrivateFile').files?.[0];el('reaPrivateProgress').textContent=file?(file.name+' · '+(file.size/1024/1024).toFixed(2)+' MiB'):'No file selected'});
+el('reaPrivateSubmit').addEventListener('click',async()=>{
+ if(busy)return;
+ const token=el('reaPrivateToken').value.trim(),repo=el('reaPrivateRepo').value.trim(),file=el('reaPrivateFile').files?.[0];
+ if(!file){say('Select a binary to submit.');return}
+ if(!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)||repo.toLowerCase()==='hi6795/rea'){say('Choose a separate PRIVATE repository. The public REA code repository is prohibited.');return}
+ if(!file.size||file.size>1024**3){say('Current worker supports files from 1 byte to 1 GiB.');return}
+ if(!/^[a-zA-Z0-9_.-]{1,96}$/.test(file.name)){say('Filename must be 1–96 safe characters (letters, digits, dot, underscore, hyphen).');return}
+ if(!el('reaPrivateConsent').checked){say('Confirm private repository and upload authorization before submitting.');return}
+ if(!token){say('Provide a GitHub token restricted to your private job repository.');return}
+ if(!globalThis.crypto?.randomUUID){say('HTTPS is required for private cloud submission.');return}
+ busy=true;el('reaPrivateSubmit').disabled=true;
+ let release=null,dispatched=false;
+ try{
+   say('Checking private destination repository…');const info=await github('/repos/'+repo,token);if(info.private!==true||!info.permissions?.push)throw Error('Repository is not private or this token lacks write permission. No file uploaded.');
+   const filehead=new Uint8Array(await file.slice(0,20).arrayBuffer());if(!(filehead.length>=20&&filehead[0]===127&&filehead[1]===69&&filehead[2]===76&&filehead[3]===70&&filehead[4]===2&&filehead[5]===1&&filehead[18]===62&&filehead[19]===0))throw Error('Only unencrypted little-endian x86-64 ELF64 files can be analyzed.');
+   const sha=await streamingHash(file),id=crypto.randomUUID();
+   say('Creating a private draft release…');release=await github('/repos/'+repo+'/releases',token,'POST',{tag_name:'rea-temp-'+id,name:'REA temporary job '+id,draft:true,prerelease:true,body:'Temporary private binary analysis input. Do not publish.'});
+   if(!/^https:\/\/uploads\.github\.com\//.test(release.upload_url))throw Error('Unsafe or unexpected private release upload host');
+   const url=release.upload_url.replace(/\{.*$/,'')+'?name='+encodeURIComponent('rea-'+id+'.bin');
+   const asset=await uploadAsset(url,token,file,say);
+   if(!asset.id||Number(asset.size)!==file.size)throw Error('GitHub uploaded asset size mismatch');
+   say('Dispatching private worker…');await github('/repos/'+repo+'/actions/workflows/rea-private-large.yml/dispatches',token,'POST',{ref:info.default_branch||'main',inputs:{job_id:id,filename:file.name,sha256:sha,asset_id:String(asset.id),size:String(file.size),release_id:String(release.id)}});
+   dispatched=true;say('Private upload complete and GitHub Actions job dispatched. Temporary release will be cleaned by workflow after analysis. Job UUID: '+id+'\nCheck private repository Actions for result artifact.','https://github.com/'+repo+'/actions');
+ }catch(error){say('Private submission did not complete: '+error.message+(release&&!dispatched?'\nA draft release may remain. Delete the temporary draft release from your PRIVATE GitHub repository.':''));}
+ finally{el('reaPrivateToken').value='';busy=false;el('reaPrivateSubmit').disabled=false;}
+});
+})();
+
+</script>
 </body>
 </html>
