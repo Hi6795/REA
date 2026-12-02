@@ -1,0 +1,50 @@
+name: REA Free Reconstruction CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rea-free-ci.yml'
+      - 'engine/**'
+      - 'web/**'
+      - 'tests/**'
+      - 'tools/ci_reconstruction_smoke.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rea-free-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine-and-web:
+    name: Engine tests + synthetic ELF reconstruction
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out REA source
+        uses: actions/checkout@v4
+      - name: Prepare Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install required open-source analysis tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang libllvm19
+          python -m pip install --disable-pip-version-check -r web/requirements.txt pytest
+      - name: Run all existing regression tests
+        run: python -m pytest -q tests web/tests
+      - name: Exercise engine with synthetic ELF64 only
+        env:
+          REA_CI_REPORT_DIR: ci-out
+        run: python tools/ci_reconstruction_smoke.py
+      - name: Publish synthetic-only evidence summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-synthetic-reconstruction-summary
+          path: ci-out/synthetic-reconstruction-summary.json
+          if-no-files-found: error
+          retention-days: 1
